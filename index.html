@@ -1,0 +1,1653 @@
+<!DOCTYPE html>
+<html lang="ru" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#020617">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Sokol FitPRO — Твой AI-Тренер</title>
+  
+  <!-- Иконка и манифест PWA -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="apple-touch-icon" href="logo.svg">
+
+  <!-- Шрифты Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Outfit:wght@400;600;700;900&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Montserrat', 'Outfit', 'sans-serif'],
+            display: ['Outfit', 'Montserrat', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              950: '#020617',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Дополнительные стили для анимаций, скроллбаров и волнового эффекта -->
+  <style>
+    /* Отключение выделения при нажатии на мобильных устройствах */
+    * {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+    input, textarea {
+      user-select: text;
+    }
+    
+    /* Скрытие дефолтных скроллбаров */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Анимация волны для трекера воды */
+    @keyframes wave-animation {
+      0% { transform: translate(-50%, 0) rotate(0deg); }
+      100% { transform: translate(-50%, 0) rotate(360deg); }
+    }
+    .wave {
+      animation: wave-animation 10s infinite linear;
+    }
+    .wave-slow {
+      animation: wave-animation 15s infinite linear;
+    }
+
+    /* Стеклянный эффект */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.65);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    
+    .glass-input {
+      background: rgba(15, 23, 42, 0.5);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .glass-input:focus {
+      border-color: #10b981;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+    }
+
+    /* Плавные переходы для вкладок */
+    .tab-content {
+      transition: opacity 0.2s ease-in-out, transform 0.2s ease-in-out;
+    }
+    .tab-content.hidden {
+      display: none;
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans h-full overflow-hidden flex flex-col antialiased">
+
+  <!-- Градиентное свечение на заднем фоне -->
+  <div class="absolute top-[-20%] left-[-20%] w-[80%] h-[80%] rounded-full bg-emerald-500/10 blur-[120px] pointer-events-none z-0"></div>
+  <div class="absolute bottom-[-20%] right-[-20%] w-[80%] h-[80%] rounded-full bg-cyan-500/10 blur-[120px] pointer-events-none z-0"></div>
+
+  <!-- ШАПКА ПРИЛОЖЕНИЯ -->
+  <header class="glass-panel z-10 px-6 py-4 flex items-center justify-between border-b border-slate-900 sticky top-0 safe-top shrink-0">
+    <div class="flex items-center space-x-3">
+      <img src="logo.svg" class="w-8 h-8" alt="Logo">
+      <div>
+        <h1 class="text-lg font-bold font-display tracking-tight text-white flex items-center gap-1.5">
+          Sokol <span class="text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400 font-black">FitPRO</span>
+        </h1>
+        <p class="text-[10px] text-slate-400 font-medium" id="header-date">Загрузка даты...</p>
+      </div>
+    </div>
+    <div class="flex items-center space-x-2">
+      <!-- Статус подключения AI -->
+      <span class="inline-flex items-center px-2 py-1 rounded-full text-[10px] font-medium glass-panel" id="ai-status-badge">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5 animate-pulse" id="ai-status-dot"></span>
+        <span id="ai-status-text">AI: Нет ключа</span>
+      </span>
+    </div>
+  </header>
+
+  <!-- ОСНОВНОЙ КОНТЕНТ (СКРОЛЛИРУЕМЫЙ) -->
+  <main class="flex-1 overflow-y-auto no-scrollbar z-0 relative pb-24 px-4 pt-4" id="main-container">
+    
+    <!-- ВКЛАДКА 1: ДАШБОРД -->
+    <div id="tab-dashboard" class="tab-content space-y-6">
+      
+      <!-- Карточка КБЖУ дня -->
+      <div class="glass-panel rounded-3xl p-5 relative overflow-hidden">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-sm font-semibold text-slate-300 tracking-wide uppercase">Сводка КБЖУ за день</h2>
+          <button onclick="resetTodayData()" class="text-xs text-rose-400 hover:text-rose-300 font-medium transition-colors">Сбросить день</button>
+        </div>
+        
+        <!-- Главный круг калорий -->
+        <div class="flex items-center justify-between gap-6 mb-6">
+          <div class="relative flex items-center justify-center w-36 h-36">
+            <svg class="w-full h-full transform -rotate-90" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="42" fill="transparent" stroke="rgba(255,255,255,0.05)" stroke-width="8"/>
+              <circle cx="50" cy="50" r="42" fill="transparent" stroke="url(#emeraldCyanGrad)" stroke-width="8" stroke-dasharray="264" stroke-dashoffset="264" id="calories-progress-circle" stroke-linecap="round" class="transition-all duration-500 ease-out"/>
+              <defs>
+                <linearGradient id="emeraldCyanGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#34d399" />
+                  <stop offset="100%" stop-color="#22d3ee" />
+                </linearGradient>
+              </defs>
+            </svg>
+            <div class="absolute text-center">
+              <span class="text-2xl font-bold font-display" id="calories-current">0</span>
+              <span class="block text-[10px] text-slate-400 uppercase mt-0.5">из <span id="calories-target">2000</span> ккал</span>
+            </div>
+          </div>
+          
+          <!-- Прогресс БЖУ -->
+          <div class="flex-1 space-y-3">
+            <!-- Белки -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">Белки (Б)</span>
+                <span class="font-semibold text-white"><span id="p-current">0</span>г / <span id="p-target">120</span>г</span>
+              </div>
+              <div class="w-full bg-slate-800/50 rounded-full h-2 overflow-hidden">
+                <div class="bg-emerald-500 h-full rounded-full transition-all duration-500" id="p-progress-bar" style="width: 0%"></div>
+              </div>
+            </div>
+            <!-- Жиры -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">Жиры (Ж)</span>
+                <span class="font-semibold text-white"><span id="f-current">0</span>г / <span id="f-target">70</span>г</span>
+              </div>
+              <div class="w-full bg-slate-800/50 rounded-full h-2 overflow-hidden">
+                <div class="bg-amber-500 h-full rounded-full transition-all duration-500" id="f-progress-bar" style="width: 0%"></div>
+              </div>
+            </div>
+            <!-- Углеводы -->
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-slate-400">Углеводы (У)</span>
+                <span class="font-semibold text-white"><span id="c-current">0</span>г / <span id="c-target">220</span>г</span>
+              </div>
+              <div class="w-full bg-slate-800/50 rounded-full h-2 overflow-hidden">
+                <div class="bg-cyan-500 h-full rounded-full transition-all duration-500" id="c-progress-bar" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Модуль Воды -->
+      <div class="glass-panel rounded-3xl p-5 relative overflow-hidden flex flex-col md:flex-row gap-6">
+        <!-- Анимированная емкость с водой -->
+        <div class="relative w-full md:w-48 h-48 bg-slate-900/50 rounded-2xl border border-slate-800/50 overflow-hidden flex flex-col justify-end items-center shrink-0">
+          <!-- Вода и Волны -->
+          <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-cyan-600 to-cyan-400 transition-all duration-700 ease-out z-0" id="water-fluid-level" style="height: 0%">
+            <!-- Волна 1 -->
+            <div class="absolute left-1/2 bottom-[95%] w-[200%] h-[200%] bg-cyan-400/30 rounded-[38%] wave z-10"></div>
+            <!-- Волна 2 -->
+            <div class="absolute left-1/2 bottom-[98%] w-[210%] h-[210%] bg-cyan-300/20 rounded-[40%] wave-slow z-20"></div>
+          </div>
+          
+          <!-- Текст и статистика поверх воды -->
+          <div class="z-30 text-center pb-8 pt-4 select-none">
+            <span class="text-3xl font-extrabold font-display text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.5)]" id="water-current">0</span>
+            <span class="block text-xs font-semibold text-slate-200 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] mt-1">из <span id="water-target">2500</span> мл</span>
+            <span class="block text-[10px] text-cyan-200 uppercase tracking-widest mt-2 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] font-bold" id="water-percent">0%</span>
+          </div>
+        </div>
+
+        <!-- Кнопки управления и факты -->
+        <div class="flex-1 flex flex-col justify-between space-y-4">
+          <div>
+            <div class="flex justify-between items-center mb-3">
+              <h3 class="text-sm font-semibold text-slate-300 uppercase tracking-wide">Управление гидратацией</h3>
+              <label class="flex items-center space-x-2 cursor-pointer">
+                <span class="text-xs text-slate-400">Тренировка сегодня</span>
+                <input type="checkbox" id="workout-toggle" onchange="toggleWorkout()" class="rounded bg-slate-800 border-slate-700 text-cyan-500 focus:ring-cyan-500">
+              </label>
+            </div>
+            
+            <!-- Сетка быстрого ввода воды -->
+            <div class="grid grid-cols-3 gap-2">
+              <button onclick="addWater(250)" class="bg-cyan-500/10 hover:bg-cyan-500/20 active:scale-95 border border-cyan-500/20 text-cyan-400 text-xs font-bold py-2.5 px-2 rounded-xl transition-all flex flex-col items-center gap-1">
+                <span>🥤 +250</span>
+                <span class="text-[9px] opacity-75 font-normal">Стакан</span>
+              </button>
+              <button onclick="addWater(500)" class="bg-cyan-500/15 hover:bg-cyan-500/25 active:scale-95 border border-cyan-500/30 text-cyan-300 text-xs font-bold py-2.5 px-2 rounded-xl transition-all flex flex-col items-center gap-1">
+                <span>🥛 +500</span>
+                <span class="text-[9px] opacity-75 font-normal">Бутылка</span>
+              </button>
+              <button onclick="addWater(750)" class="bg-cyan-500/20 hover:bg-cyan-500/30 active:scale-95 border border-cyan-500/40 text-cyan-200 text-xs font-bold py-2.5 px-2 rounded-xl transition-all flex flex-col items-center gap-1">
+                <span>💧 +750</span>
+                <span class="text-[9px] opacity-75 font-normal">Большая</span>
+              </button>
+            </div>
+            
+            <!-- Свой объем -->
+            <div class="flex gap-2 mt-2">
+              <input type="number" id="custom-water-input" placeholder="Свой объем в мл" class="glass-input flex-1 px-3 py-2 text-xs rounded-xl text-white outline-none">
+              <button onclick="addCustomWater()" class="bg-cyan-500 hover:bg-cyan-600 active:scale-95 text-slate-950 font-bold px-4 rounded-xl text-xs transition-all flex items-center justify-center">Добавить</button>
+            </div>
+          </div>
+
+          <!-- Виджет Научной Мотивации -->
+          <div class="bg-slate-900/40 border border-slate-800/40 rounded-2xl p-3 relative">
+            <div class="flex justify-between items-center mb-1.5">
+              <span class="text-[10px] uppercase font-bold text-cyan-400 tracking-wider flex items-center gap-1">
+                🧠 Научный факт
+              </span>
+              <button onclick="showNextFact()" class="text-[10px] text-slate-400 hover:text-slate-300 underline">Другой факт</button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed font-medium" id="water-fact-text">Загрузка факта...</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ВКЛАДКА 2: ДНЕВНИК ПИТАНИЯ -->
+    <div id="tab-diary" class="tab-content space-y-6 hidden">
+      
+      <!-- Поиск по локальной базе продуктов -->
+      <div class="glass-panel rounded-3xl p-5">
+        <h2 class="text-sm font-semibold text-slate-300 tracking-wide uppercase mb-3">Добавить прием пищи</h2>
+        
+        <!-- Поиск -->
+        <div class="relative mb-4">
+          <input type="text" id="food-search-input" oninput="handleFoodSearch()" placeholder="Поиск продукта (например, куриная грудка)" class="glass-input w-full pl-10 pr-4 py-2.5 text-xs rounded-xl text-white outline-none">
+          <span class="absolute left-3.5 top-3 text-slate-400 text-xs">🔍</span>
+          
+          <!-- Выпадающий список результатов -->
+          <div id="search-results-dropdown" class="absolute left-0 right-0 top-full mt-1.5 max-h-56 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/95 backdrop-blur-xl shadow-2xl z-50 hidden no-scrollbar">
+            <!-- Рендерится динамически -->
+          </div>
+        </div>
+
+        <!-- Быстрый доступ к популярным продуктам -->
+        <div>
+          <span class="text-[10px] uppercase font-bold text-slate-400 tracking-wider block mb-2">Популярные продукты:</span>
+          <div class="flex flex-wrap gap-1.5" id="quick-food-container">
+            <!-- Популярные продукты рендерятся тут -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Лог съеденного за сегодня -->
+      <div class="glass-panel rounded-3xl p-5">
+        <h2 class="text-sm font-semibold text-slate-300 tracking-wide uppercase mb-3">Что вы съели сегодня</h2>
+        <div class="divide-y divide-slate-800/50 space-y-3" id="food-diary-list">
+          <!-- Лог съеденного рендерится динамически -->
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ВКЛАДКА 3: AI-ЧАТ -->
+    <div id="tab-chat" class="tab-content flex flex-col h-[65vh] hidden">
+      <!-- Контейнер сообщений -->
+      <div id="chat-messages-container" class="flex-1 overflow-y-auto no-scrollbar space-y-4 pr-1 pb-4 flex flex-col">
+        <!-- Сообщения рендерятся тут -->
+      </div>
+
+      <!-- Печатает индикатор -->
+      <div id="chat-typing-indicator" class="hidden mb-3 flex items-center space-x-2">
+        <div class="flex items-center space-x-1.5 bg-slate-900/80 border border-slate-800/50 rounded-2xl px-4 py-2.5 max-w-[80%]">
+          <div class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce" style="animation-delay: 0.1s"></div>
+          <div class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce" style="animation-delay: 0.2s"></div>
+          <div class="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-bounce" style="animation-delay: 0.3s"></div>
+        </div>
+      </div>
+
+      <!-- Быстрые чипсы-подсказки -->
+      <div class="overflow-x-auto no-scrollbar py-2 flex space-x-1.5 shrink-0 select-none">
+        <button onclick="sendQuickPrompt('Что мне съесть на ужин? 🥦')" class="glass-panel border-slate-800/80 text-[10px] text-slate-300 font-medium px-3 py-1.5 rounded-full shrink-0 whitespace-nowrap active:scale-95 transition-all">Что съесть на ужин? 🥦</button>
+        <button onclick="sendQuickPrompt('Я сорвался на сладкое и съел пончик 😢')" class="glass-panel border-slate-800/80 text-[10px] text-slate-300 font-medium px-3 py-1.5 rounded-full shrink-0 whitespace-nowrap active:scale-95 transition-all">Сорвался на сладкое 😢</button>
+        <button onclick="sendQuickPrompt('Сделай разбор БЖУ моего дня 📊')" class="glass-panel border-slate-800/80 text-[10px] text-slate-300 font-medium px-3 py-1.5 rounded-full shrink-0 whitespace-nowrap active:scale-95 transition-all">Разбор БЖУ дня 📊</button>
+        <button onclick="sendQuickPrompt('Зачем мне пить воду прямо сейчас? 💧')" class="glass-panel border-slate-800/80 text-[10px] text-slate-300 font-medium px-3 py-1.5 rounded-full shrink-0 whitespace-nowrap active:scale-95 transition-all">Зачем пить воду? 💧</button>
+      </div>
+
+      <!-- Форма ввода -->
+      <div class="flex items-end gap-2 mt-1 shrink-0">
+        <textarea id="chat-input" placeholder="Напишите тренеру..." rows="1" oninput="autoGrowChatInput(this)" class="glass-input flex-1 px-4 py-3 rounded-2xl text-xs text-white outline-none resize-none no-scrollbar max-h-24"></textarea>
+        <button onclick="sendMessageToCoach()" id="chat-send-btn" class="bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 active:scale-95 text-slate-950 font-bold p-3 rounded-2xl transition-all w-10 h-10 flex items-center justify-center shrink-0">
+          ✈️
+        </button>
+      </div>
+    </div>
+
+    <!-- ВКЛАДКА 4: НАСТРОЙКИ И ПРОФИЛЬ -->
+    <div id="tab-settings" class="tab-content space-y-6 hidden">
+      
+      <!-- Форма параметров пользователя -->
+      <div class="glass-panel rounded-3xl p-5">
+        <h2 class="text-sm font-semibold text-slate-300 tracking-wide uppercase mb-4">Параметры тела</h2>
+        <form id="profile-form" onsubmit="saveProfile(event)" class="space-y-4">
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Пол</label>
+              <select id="profile-gender" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+                <option value="male">Мужской</option>
+                <option value="female">Женский</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Возраст (лет)</label>
+              <input type="number" id="profile-age" required min="10" max="100" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Вес (кг)</label>
+              <input type="number" step="0.1" id="profile-weight" required min="30" max="250" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Цель вес (кг)</label>
+              <input type="number" step="0.1" id="profile-target-weight" required min="30" max="250" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+            </div>
+            <div>
+              <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Рост (см)</label>
+              <input type="number" id="profile-height" required min="100" max="250" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Уровень активности</label>
+            <select id="profile-activity" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+              <option value="sedentary">Сидячий образ жизни (без спорта)</option>
+              <option value="light">Легкая активность (спорт 1-3 дня в неделю)</option>
+              <option value="moderate">Умеренная активность (спорт 3-5 дней в неделю)</option>
+              <option value="active">Высокая активность (спорт 6-7 дней в неделю)</option>
+              <option value="extreme">Экстремальная активность (тяжелая физ. работа)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Цель по весу</label>
+            <select id="profile-goal" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+              <option value="lose">Снижение веса (дефицит калорий)</option>
+              <option value="maintain">Поддержание формы (баланс калорий)</option>
+              <option value="gain">Набор мышечной массы (профицит калорий)</option>
+            </select>
+          </div>
+
+          <button type="submit" class="w-full bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-600 hover:to-cyan-600 active:scale-95 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition-all">
+            Сохранить профиль и пересчитать КБЖУ
+          </button>
+        </form>
+      </div>
+
+      <!-- Настройки API polza.ai -->
+      <div class="glass-panel rounded-3xl p-5">
+        <h2 class="text-sm font-semibold text-slate-300 tracking-wide uppercase mb-4">Настройки ИИ (polza.ai)</h2>
+        <div class="space-y-4">
+          <div>
+            <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">API-ключ polza.ai</label>
+            <div class="relative">
+              <input type="password" id="settings-api-key" placeholder="Вставьте ваш API ключ от polza.ai" class="glass-input w-full pl-3 pr-10 py-2.5 text-xs rounded-xl text-white outline-none">
+              <button onclick="toggleApiKeyVisibility()" class="absolute right-3.5 top-3 text-xs opacity-60 hover:opacity-100" type="button">👁️</button>
+            </div>
+            <p class="text-[10px] text-slate-500 mt-1.5 leading-normal">
+              Ключ хранится исключительно локально в браузере вашего устройства и передается напрямую на API polza.ai.
+            </p>
+          </div>
+
+          <div>
+            <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Модель ИИ</label>
+            <select id="settings-model" class="glass-input w-full px-3 py-2 text-xs rounded-xl text-white outline-none">
+              <option value="openai/gpt-4o-mini">GPT-4o Mini (Быстрая, экономная - Рекомендуется)</option>
+              <option value="deepseek/deepseek-v3">DeepSeek V3 (Качественная и дешевая)</option>
+              <option value="anthropic/claude-3-5-sonnet">Claude 3.5 Sonnet (Продвинутая логика)</option>
+              <option value="openai/gpt-4o">GPT-4o (Высокая производительность)</option>
+            </select>
+          </div>
+
+          <button onclick="saveApiSettings()" class="w-full bg-slate-800 hover:bg-slate-700 active:scale-95 text-white border border-slate-700 font-bold py-2.5 rounded-xl text-xs transition-all">
+            Сохранить настройки API
+          </button>
+        </div>
+      </div>
+
+      <!-- Полный сброс всех данных -->
+      <div class="glass-panel rounded-3xl p-5 border-rose-500/20">
+        <h2 class="text-sm font-semibold text-rose-400 tracking-wide uppercase mb-2">Опасная зона</h2>
+        <p class="text-[10px] text-slate-400 mb-4 leading-normal">При очистке будут стерты все ваши параметры, цели, API-ключ, переписка с тренером и история питания.</p>
+        <button onclick="clearAllData()" class="w-full bg-rose-500/10 hover:bg-rose-500/20 active:scale-95 border border-rose-500/30 text-rose-400 font-bold py-2.5 rounded-xl text-xs transition-all">
+          ⚠️ Удалить все данные приложения
+        </button>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- МОДАЛКА ВЕСА ДЛЯ ДОБАВЛЕНИЯ ПРОДУКТА -->
+  <div id="food-weight-modal" class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="glass-panel rounded-3xl p-6 w-full max-w-sm border border-slate-800/80">
+      <h3 class="text-base font-bold text-white mb-2" id="modal-food-name">Название продукта</h3>
+      <p class="text-xs text-slate-400 mb-4" id="modal-food-kbju">100г: Б:0 Ж:0 У:0 • 0 ккал</p>
+      
+      <div class="space-y-4">
+        <div>
+          <label class="block text-[10px] uppercase font-bold text-slate-400 mb-1">Укажите вес порции (в граммах)</label>
+          <input type="number" id="modal-food-weight" value="100" oninput="calculateModalKBJU()" class="glass-input w-full px-4 py-2.5 text-sm rounded-xl text-white outline-none">
+        </div>
+
+        <!-- Динамический подсчет -->
+        <div class="bg-slate-900/60 rounded-xl p-3 text-xs grid grid-cols-4 text-center">
+          <div>
+            <span class="block text-slate-500 text-[10px] uppercase font-bold">Ккал</span>
+            <span class="font-bold text-white text-sm" id="modal-calc-calories">0</span>
+          </div>
+          <div>
+            <span class="block text-slate-500 text-[10px] uppercase font-bold">Белки</span>
+            <span class="font-bold text-emerald-400 text-sm" id="modal-calc-proteins">0</span>
+          </div>
+          <div>
+            <span class="block text-slate-500 text-[10px] uppercase font-bold">Жиры</span>
+            <span class="font-bold text-amber-500 text-sm" id="modal-calc-fats">0</span>
+          </div>
+          <div>
+            <span class="block text-slate-500 text-[10px] uppercase font-bold">Углев</span>
+            <span class="font-bold text-cyan-400 text-sm" id="modal-calc-carbs">0</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="closeFoodWeightModal()" class="bg-slate-900 hover:bg-slate-800 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition-all border border-slate-800">Отмена</button>
+          <button onclick="confirmAddFood()" class="bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold py-2.5 rounded-xl text-xs transition-all">Добавить</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ТОСТ-УВЕДОМЛЕНИЯ -->
+  <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none flex flex-col items-center space-y-2">
+    <!-- Тосты рендерятся тут -->
+  </div>
+
+  <!-- НИЖНЯЯ НАВИГАЦИОННАЯ ПАНЕЛЬ -->
+  <nav class="glass-panel z-10 border-t border-slate-900 absolute bottom-0 inset-x-0 pb-safe-bottom flex items-center justify-around h-16 text-slate-400 shrink-0 select-none">
+    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="flex flex-col items-center justify-center flex-1 h-full text-emerald-500 transition-colors">
+      <span class="text-xl">📊</span>
+      <span class="text-[9px] font-semibold tracking-wider mt-0.5">Дашборд</span>
+    </button>
+    
+    <button onclick="switchTab('diary')" id="nav-diary" class="flex flex-col items-center justify-center flex-1 h-full hover:text-slate-200 transition-colors">
+      <span class="text-xl">🍏</span>
+      <span class="text-[9px] font-semibold tracking-wider mt-0.5">Дневник</span>
+    </button>
+    
+    <button onclick="switchTab('chat')" id="nav-chat" class="flex flex-col items-center justify-center flex-1 h-full hover:text-slate-200 transition-colors relative">
+      <span class="text-xl">💬</span>
+      <span class="text-[9px] font-semibold tracking-wider mt-0.5">AI Коуч</span>
+      <span class="w-1.5 h-1.5 bg-cyan-400 rounded-full absolute top-2 right-[32%] hidden" id="chat-badge"></span>
+    </button>
+    
+    <button onclick="switchTab('settings')" id="nav-settings" class="flex flex-col items-center justify-center flex-1 h-full hover:text-slate-200 transition-colors">
+      <span class="text-xl">⚙️</span>
+      <span class="text-[9px] font-semibold tracking-wider mt-0.5">Профиль</span>
+    </button>
+  </nav>
+
+  <!-- ЛОГИКА ПРИЛОЖЕНИЯ -->
+  <script>
+    // ----------------------------------------------------
+    // 1. БАЗА ДАННЫХ И НАУЧНЫЕ ФАКТЫ О ВОДЕ
+    // ----------------------------------------------------
+    const WATER_FACTS = [
+      "Вода составляет до 75% объема мышечной ткани. Обезвоживание снижает силу!",
+      "Потеря всего 2% жидкости от веса тела снижает спортивную выносливость на 20-30%.",
+      "Вода активирует термогенез: 500 мл воды ускоряют обмен веществ на 30% за час.",
+      "Суставы омываются синовиальной жидкостью (на 95% из воды). Вода защищает их от трения.",
+      "Вода участвует в синтезе белка. Обезвоженные клетки мышц медленнее восстанавливаются.",
+      "Вода помогает выводить продукты распада белков, снижая нагрузку на почки при диете.",
+      "Чувство жажды часто маскируется под голод. Хочешь есть — выпей стакан воды.",
+      "Вода регулирует температуру тела. Во время тренировок пот охлаждает организм.",
+      "Гидратация улучшает транспорт кислорода и питательных веществ к клеткам, давая энергию.",
+      "Дефицит воды сгущает кровь. Сердцу становится труднее качать кровь, растет пульс.",
+      "Вода способствует эластичности кожи. Хронический недостаток вызывает сухость.",
+      "Липолиз (расщепление жиров) физически невозможен без участия молекул воды.",
+      "Мозг на 80% состоит из воды. Легкое обезвоживание ухудшает фокус и реакцию.",
+      "Вода улучшает пищеварение, помогая расщеплять пищу и усваивать нутриенты.",
+      "Пить холодную воду полезно для похудения: организм тратит калории на ее нагрев.",
+      "Употребление воды перед едой снижает объем съедаемого в среднем на 13%.",
+      "Вода помогает бороться с мышечными судорогами во время силовых тренировок.",
+      "Вода выводит токсины через лимфатическую систему.",
+      "В тренировочные дни потребность в воде увеличивается на 500-1000 мл.",
+      "Кофеин обладает мочегонным эффектом. Компенсируйте кофе чашкой чистой воды.",
+      "Головная боль в 80% случаев вызвана банальным обезвоживанием. Выпейте воды!",
+      "Достаточная гидратация снижает уровень кортизола (гормона стресса) при нагрузках.",
+      "Вода поддерживает объем циркулирующей крови, обеспечивая мощный пампинг.",
+      "Здоровые почки фильтруют до 180 литров жидкости в сутки при достаточном питье.",
+      "Хроническое обезвоживание может вызвать камни в почках.",
+      "Вода необходима для усвоения водорастворимых витаминов группы B и витамина C.",
+      "Газировки не заменяют воду: организм тратит энергию на их фильтрацию.",
+      "Норма потребления воды рассчитывается как 35 мл на 1 кг массы вашего тела.",
+      "Отеки возникают из-за нехватки воды: тело задерживает воду, страшась дефицита.",
+      "Вода смазывает дыхательные пути, облегчая глубокое дыхание при кардио.",
+      "Хорошая гидратация повышает качество сна и облегчает утренний подъем.",
+      "Вода поддерживает стабильный рН баланс крови в районе 7.4.",
+      "Вода снижает вязкость слюны, помогая защитить эмаль зубов от бактерий.",
+      "Вода поддерживает выносливость при беге, езде на велосипеде и плавании.",
+      "Пейте воду небольшими глотками каждые 15 минут тренировки, не ждите жажды.",
+      "Обезвоживание вызывает усталость, апатию и раздражительность.",
+      "Вода нужна для накопления гликогена: 1 г гликогена удерживает около 3 г воды.",
+      "Чистая вода не содержит калорий и сахара, снижая аппетит в течение дня.",
+      "Гидратация снижает риски инфарктов и инсультов, предотвращая тромбы.",
+      "Вода укрепляет иммунитет, очищая дыхательные пути от слизи.",
+      "Сухость губ — первый очевидный сигнал организма о нехватке воды.",
+      "Регулярное питье помогает поддерживать оптимальный уровень артериального давления.",
+      "Вода увеличивает общую гибкость мышц и связок во время растяжки.",
+      "Она ускоряет выведение молочной кислоты из мышц после тренировки ног.",
+      "Теплая вода натощак с утра запускает работу ЖКТ и желчеотток.",
+      "Вода улучшает переработку холестерина в печени.",
+      "Сухость глаз часто проходит сама после налаживания водно-питьевого режима.",
+      "Чем больше белка съедаете, тем активнее нужно помогать почкам водой.",
+      "Почки выводят избыток соли только при обильном потреблении воды.",
+      "Sokol FitPRO напоминает: сделайте глоток прямо сейчас и отметьте +250 мл!"
+    ];
+
+    const STAPLE_FOODS = [
+      { name: "Куриная грудка (отварная)", calories: 137, proteins: 30, fats: 1.8, carbs: 0 },
+      { name: "Рис белый (отварной)", calories: 130, proteins: 2.7, fats: 0.3, carbs: 28 },
+      { name: "Яйцо куриное (вареное)", calories: 155, proteins: 13, fats: 11, carbs: 1.1 },
+      { name: "Овсяная каша на воде", calories: 88, proteins: 3, fats: 1.7, carbs: 15 },
+      { name: "Гречка отварная", calories: 110, proteins: 4.2, fats: 1.1, carbs: 21 },
+      { name: "Творог 5%", calories: 121, proteins: 17, fats: 5, carbs: 2.8 },
+      { name: "Банан", calories: 89, proteins: 1.5, fats: 0.2, carbs: 21.8 },
+      { name: "Яблоко", calories: 52, proteins: 0.3, fats: 0.2, carbs: 13.8 },
+      { name: "Кефир 2.5%", calories: 53, proteins: 2.9, fats: 2.5, carbs: 4 },
+      { name: "Говядина тушеная", calories: 220, proteins: 25, fats: 12, carbs: 0 },
+      { name: "Картофель вареный", calories: 82, proteins: 2, fats: 0.4, carbs: 16.7 },
+      { name: "Молоко 2.5%", calories: 54, proteins: 2.9, fats: 2.5, carbs: 4.8 },
+      { name: "Арахисовая паста", calories: 588, proteins: 25, fats: 50, carbs: 20 },
+      { name: "Протеин сывороточный (30г)", calories: 120, proteins: 24, fats: 1.5, carbs: 3 },
+      { name: "Огурец свежий", calories: 15, proteins: 0.8, fats: 0.1, carbs: 2.8 },
+      { name: "Помидор свежий", calories: 18, proteins: 0.9, fats: 0.2, carbs: 3.9 },
+      { name: "Семга слабой соли", calories: 200, proteins: 22, fats: 12, carbs: 0 },
+      { name: "Хлеб цельнозерновой", calories: 247, proteins: 9, fats: 2.2, carbs: 47 },
+      { name: "Сыр Российский", calories: 364, proteins: 23, fats: 29, carbs: 0 },
+      { name: "Оливковое масло", calories: 884, proteins: 0, fats: 99.8, carbs: 0 }
+    ];
+
+    // ----------------------------------------------------
+    // 2. ГЛОБАЛЬНОЕ СОСТОЯНИЕ ПРИЛОЖЕНИЯ (LOCAL STORAGE)
+    // ----------------------------------------------------
+    let state = {
+      profile: {
+        gender: 'male',
+        age: 25,
+        weight: 70,
+        height: 175,
+        targetWeight: 68,
+        activity: 'moderate',
+        goal: 'lose',
+        apiKey: '',
+        model: 'openai/gpt-4o-mini'
+      },
+      dailyLogs: {}, // формат { "YYYY-MM-DD": { water: 0, workedOut: false, foods: [] } }
+      chatHistory: [] // [{ sender: 'user'|'coach', text: '...', timestamp: '' }]
+    };
+
+    // Текущая дата YYYY-MM-DD
+    function getTodayKey() {
+      const d = new Date();
+      const year = d.getFullYear();
+      const month = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    }
+
+    // Сохранить состояние в LocalStorage
+    function saveStateToStorage() {
+      localStorage.setItem('sokol_fitpro_state', JSON.stringify(state));
+    }
+
+    // Загрузить состояние из LocalStorage
+    function loadStateFromStorage() {
+      const stored = localStorage.getItem('sokol_fitpro_state');
+      if (stored) {
+        try {
+          state = JSON.parse(stored);
+          // Убедимся, что все структуры на месте
+          if (!state.profile) state.profile = {};
+          if (!state.dailyLogs) state.dailyLogs = {};
+          if (!state.chatHistory) state.chatHistory = [];
+        } catch(e) {
+          console.error("Ошибка парсинга LocalStorage", e);
+        }
+      }
+    }
+
+    // Инициализировать лог на сегодня
+    function initTodayLog() {
+      const todayKey = getTodayKey();
+      if (!state.dailyLogs[todayKey]) {
+        state.dailyLogs[todayKey] = {
+          water: 0,
+          workedOut: false,
+          foods: []
+        };
+        saveStateToStorage();
+      }
+    }
+
+    // Получить лог на сегодня
+    function getTodayLog() {
+      initTodayLog();
+      return state.dailyLogs[getTodayKey()];
+    }
+
+    // ----------------------------------------------------
+    // 3. КАЛЬКУЛЯЦИИ И ФОРМУЛЫ (MIFFLIN-ST JEOR)
+    // ----------------------------------------------------
+    function calculateDailyTargets() {
+      const p = state.profile;
+      if (!p.weight || !p.height || !p.age) {
+        return { calories: 2000, proteins: 120, fats: 70, carbs: 220, water: 2500 };
+      }
+
+      // 1. Базовый метаболизм (BMR) по Миффлину-Сан Жеору
+      let bmr = 0;
+      if (p.gender === 'male') {
+        bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age + 5;
+      } else {
+        bmr = 10 * p.weight + 6.25 * p.height - 5 * p.age - 161;
+      }
+
+      // 2. Уровень активности
+      const multipliers = {
+        sedentary: 1.2,
+        light: 1.375,
+        moderate: 1.55,
+        active: 1.725,
+        extreme: 1.9
+      };
+      const activityMult = multipliers[p.activity] || 1.2;
+      const tdee = bmr * activityMult;
+
+      // 3. Расчет калорий под цель
+      let calTarget = tdee;
+      if (p.goal === 'lose') {
+        calTarget = tdee - 500;
+        if (calTarget < 1200) calTarget = 1200; // Безопасный порог дефицита
+      } else if (p.goal === 'gain') {
+        calTarget = tdee + 300;
+      }
+      calTarget = Math.round(calTarget);
+
+      // 4. Расчет макронутриентов
+      // Белки: 2.0г/кг для снижения/набора, 1.6г/кг для поддержания
+      const pPerKg = (p.goal === 'lose' || p.goal === 'gain') ? 2.0 : 1.6;
+      let pTarget = Math.round(p.weight * pPerKg);
+
+      // Жиры: 1.0г/кг для снижения/поддержания, 1.1г/кг для набора
+      const fPerKg = (p.goal === 'gain') ? 1.1 : 1.0;
+      let fTarget = Math.round(p.weight * fPerKg);
+
+      // Углеводы: по остаточному принципу (1г белка/углей = 4 ккал, 1г жира = 9 ккал)
+      const pCal = pTarget * 4;
+      const fCal = fTarget * 9;
+      let remainingCal = calTarget - (pCal + fCal);
+      let cTarget = 0;
+
+      if (remainingCal > 0) {
+        cTarget = Math.round(remainingCal / 4);
+      } else {
+        // Защитный режим (если калории слишком низкие)
+        cTarget = 50; // минимум
+        const newRemaining = calTarget - pCal - (50 * 4);
+        fTarget = Math.round(Math.max(30, newRemaining / 9));
+      }
+
+      // 5. Расчет нормы воды: 35 мл на 1 кг веса + 500 мл если сегодня тренировка
+      const todayLog = getTodayLog();
+      let waterTarget = Math.round(p.weight * 35);
+      if (todayLog.workedOut) {
+        waterTarget += 500;
+      }
+
+      return {
+        calories: calTarget,
+        proteins: pTarget,
+        fats: fTarget,
+        carbs: cTarget,
+        water: waterTarget
+      };
+    }
+
+    // ----------------------------------------------------
+    // 4. УВЕДОМЛЕНИЯ (TOAST)
+    // ----------------------------------------------------
+    function showToast(message, type = 'success') {
+      const container = document.getElementById('toast-container');
+      const toast = document.createElement('div');
+      toast.className = `px-4 py-2.5 rounded-2xl text-xs font-semibold shadow-2xl border transition-all duration-300 transform translate-y-[-20px] opacity-0 flex items-center gap-2 max-w-xs ${
+        type === 'success' 
+          ? 'bg-emerald-950/90 text-emerald-300 border-emerald-500/30' 
+          : type === 'warning'
+          ? 'bg-amber-950/90 text-amber-300 border-amber-500/30'
+          : 'bg-rose-950/90 text-rose-300 border-rose-500/30'
+      }`;
+      
+      const icon = type === 'success' ? '✅' : type === 'warning' ? '⚠️' : '❌';
+      toast.innerHTML = `<span>${icon}</span><span class="leading-normal">${message}</span>`;
+      
+      container.appendChild(toast);
+      
+      // Анимация входа
+      setTimeout(() => {
+        toast.classList.remove('translate-y-[-20px]', 'opacity-0');
+      }, 50);
+      
+      // Удаление
+      setTimeout(() => {
+        toast.classList.add('translate-y-[-20px]', 'opacity-0');
+        setTimeout(() => {
+          toast.remove();
+        }, 300);
+      }, 3000);
+    }
+
+    // ----------------------------------------------------
+    // 5. ИНИЦИАЛИЗАЦИЯ И РЕНДЕРИНГ ЭКРАНОВ
+    // ----------------------------------------------------
+    document.addEventListener('DOMContentLoaded', () => {
+      loadStateFromStorage();
+      initTodayLog();
+      updateHeaderDate();
+      checkAiConnectionStatus();
+      
+      // Инициализируем научный факт
+      showNextFact();
+
+      // Если в профиле нет возраста (первый запуск), открываем вкладку Профиль
+      if (!state.profile.age || !state.profile.weight) {
+        switchTab('settings');
+        showToast("Добро пожаловать! Заполните параметры для начала работы.", "warning");
+      } else {
+        switchTab('dashboard');
+      }
+
+      // Заполнить значения полей профиля в UI
+      fillProfileFormValues();
+      
+      // Генерация быстрых продуктов в дневнике питания
+      renderQuickFoods();
+    });
+
+    // Обновление даты в шапке
+    function updateHeaderDate() {
+      const days = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
+      const months = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
+      
+      const now = new Date();
+      const dayName = days[now.getDay()];
+      const dayNum = now.getDate();
+      const monthName = months[now.getMonth()];
+      
+      document.getElementById('header-date').innerText = `${dayName}, ${dayNum} ${monthName}`;
+    }
+
+    // Проверка статуса API ключа
+    function checkAiConnectionStatus() {
+      const dot = document.getElementById('ai-status-dot');
+      const text = document.getElementById('ai-status-text');
+      
+      if (state.profile.apiKey && state.profile.apiKey.trim() !== '') {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5";
+        text.innerText = "AI: Готов";
+      } else {
+        dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500 mr-1.5 animate-pulse";
+        text.innerText = "AI: Нет ключа";
+      }
+    }
+
+    // Переключение вкладок
+    function switchTab(tabId) {
+      // Скрыть все вкладки
+      document.querySelectorAll('.tab-content').forEach(el => {
+        el.classList.add('hidden');
+      });
+      
+      // Показать активную вкладку
+      document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+      // Сбросить стили кнопок меню
+      document.querySelectorAll('nav button').forEach(btn => {
+        btn.className = "flex flex-col items-center justify-center flex-1 h-full text-slate-400 hover:text-slate-200 transition-colors relative";
+      });
+
+      // Подсветить активную кнопку
+      const activeBtn = document.getElementById(`nav-${tabId}`);
+      if (activeBtn) {
+        activeBtn.className = "flex flex-col items-center justify-center flex-1 h-full text-emerald-500 transition-colors relative";
+      }
+
+      // Обновить контент в зависимости от вкладки
+      if (tabId === 'dashboard') {
+        updateDashboardView();
+      } else if (tabId === 'diary') {
+        updateDiaryView();
+      } else if (tabId === 'chat') {
+        updateChatView();
+        // Скрываем бэдж непрочитанных, если зашли в чат
+        document.getElementById('chat-badge').classList.add('hidden');
+      }
+
+      // Прокрутка наверх при переключении
+      document.getElementById('main-container').scrollTop = 0;
+    }
+
+    // ----------------------------------------------------
+    // 6. ВКЛАДКА: ДАШБОРД (ЛОГИКА И РЕНДЕР)
+    // ----------------------------------------------------
+    function updateDashboardView() {
+      const log = getTodayLog();
+      const targets = calculateDailyTargets();
+
+      // Расчет текущего КБЖУ
+      let curCal = 0, curP = 0, curF = 0, curC = 0;
+      log.foods.forEach(f => {
+        curCal += f.calories;
+        curP += f.proteins;
+        curF += f.fats;
+        curC += f.carbs;
+      });
+
+      curCal = Math.round(curCal);
+      curP = Math.round(curP);
+      curF = Math.round(curF);
+      curC = Math.round(curC);
+
+      // Обновление цифр
+      document.getElementById('calories-current').innerText = curCal;
+      document.getElementById('calories-target').innerText = targets.calories;
+      document.getElementById('p-current').innerText = curP;
+      document.getElementById('p-target').innerText = targets.proteins;
+      document.getElementById('f-current').innerText = curF;
+      document.getElementById('f-target').innerText = targets.fats;
+      document.getElementById('c-current').innerText = curC;
+      document.getElementById('c-target').innerText = targets.carbs;
+
+      // Обновление кругового прогресс-бара
+      const progressCircle = document.getElementById('calories-progress-circle');
+      const ratio = targets.calories > 0 ? Math.min(1, curCal / targets.calories) : 0;
+      // Длина окружности 2*pi*r = 2 * 3.14159 * 42 = 263.89
+      const dashOffset = 264 - (ratio * 264);
+      progressCircle.style.strokeDashoffset = dashOffset;
+      
+      // Смена цвета круга при переборе
+      if (curCal > targets.calories) {
+        progressCircle.setAttribute('stroke', '#f43f5e'); // красный
+      } else {
+        progressCircle.setAttribute('stroke', 'url(#emeraldCyanGrad)');
+      }
+
+      // Обновление горизонтальных прогресс-баров БЖУ
+      updateProgressBar('p-progress-bar', curP, targets.proteins);
+      updateProgressBar('f-progress-bar', curF, targets.fats);
+      updateProgressBar('c-progress-bar', curC, targets.carbs);
+
+      // Вода
+      document.getElementById('water-current').innerText = log.water;
+      document.getElementById('water-target').innerText = targets.water;
+      
+      const waterRatio = targets.water > 0 ? Math.min(1, log.water / targets.water) : 0;
+      const waterPct = Math.round(waterRatio * 100);
+      document.getElementById('water-percent').innerText = `${waterPct}%`;
+      
+      // Анимация высоты уровня воды
+      const fluidLevel = document.getElementById('water-fluid-level');
+      fluidLevel.style.height = `${waterPct}%`;
+
+      // Переключатель тренировки
+      document.getElementById('workout-toggle').checked = log.workedOut;
+    }
+
+    function updateProgressBar(elementId, current, target) {
+      const bar = document.getElementById(elementId);
+      const ratio = target > 0 ? Math.min(1, current / target) : 0;
+      const percent = ratio * 100;
+      bar.style.width = `${percent}%`;
+      
+      // Перекрашивание при переборе
+      if (current > target) {
+        bar.className = bar.className.replace(/bg-\w+-500/, 'bg-rose-500');
+      } else {
+        // Возвращаем исходный цвет в зависимости от макроса
+        if (elementId.startsWith('p')) {
+          bar.className = bar.className.replace(/bg-rose-500/, 'bg-emerald-500');
+        } else if (elementId.startsWith('f')) {
+          bar.className = bar.className.replace(/bg-rose-500/, 'bg-amber-500');
+        } else if (elementId.startsWith('c')) {
+          bar.className = bar.className.replace(/bg-rose-500/, 'bg-cyan-500');
+        }
+      }
+    }
+
+    // Сбросить данные за сегодня
+    function resetTodayData() {
+      if (confirm("Вы уверены, что хотите обнулить счетчики калорий и воды за сегодня?")) {
+        const todayKey = getTodayKey();
+        state.dailyLogs[todayKey] = {
+          water: 0,
+          workedOut: false,
+          foods: []
+        };
+        saveStateToStorage();
+        updateDashboardView();
+        showToast("Данные за день успешно сброшены", "success");
+      }
+    }
+
+    // ----------------------------------------------------
+    // 7. МОДУЛЬ ВОДЫ (ЛОГИКА)
+    // ----------------------------------------------------
+    function addWater(amount) {
+      const log = getTodayLog();
+      log.water += amount;
+      saveStateToStorage();
+      updateDashboardView();
+      showToast(`Добавлено воды: +${amount} мл! 💧`, "success");
+    }
+
+    function addCustomWater() {
+      const input = document.getElementById('custom-water-input');
+      const amount = parseInt(input.value);
+      if (isNaN(amount) || amount <= 0) {
+        showToast("Укажите корректный объем воды в мл", "warning");
+        return;
+      }
+      addWater(amount);
+      input.value = '';
+    }
+
+    function toggleWorkout() {
+      const log = getTodayLog();
+      log.workedOut = document.getElementById('workout-toggle').checked;
+      saveStateToStorage();
+      updateDashboardView();
+      
+      const targets = calculateDailyTargets();
+      if (log.workedOut) {
+        showToast("Тренировка отмечена! Целевая норма воды увеличена на 500 мл. 🏋️‍♂️", "success");
+      } else {
+        showToast("Тренировка отменена. Норма воды возвращена к базовой.", "success");
+      }
+    }
+
+    // Показ следующего научного факта
+    function showNextFact() {
+      const textEl = document.getElementById('water-fact-text');
+      const randomFact = WATER_FACTS[Math.floor(Math.random() * WATER_FACTS.length)];
+      textEl.innerText = randomFact;
+    }
+
+    // ----------------------------------------------------
+    // 8. ВКЛАДКА: ДНЕВНИК ПИТАНИЯ (ЛОГИКА И РЕНДЕР)
+    // ----------------------------------------------------
+    let selectedFoodItem = null; // Для модального окна добавления
+
+    function renderQuickFoods() {
+      const container = document.getElementById('quick-food-container');
+      container.innerHTML = '';
+      
+      // Отображаем первые 8 популярных продуктов
+      STAPLE_FOODS.slice(0, 8).forEach(item => {
+        const btn = document.createElement('button');
+        btn.className = "bg-slate-900 hover:bg-slate-800 active:scale-95 text-slate-300 text-[10px] font-medium px-2.5 py-1.5 rounded-lg border border-slate-800 transition-all";
+        btn.innerText = item.name;
+        btn.onclick = () => openFoodWeightModal(item);
+        container.appendChild(btn);
+      });
+    }
+
+    // Поиск по локальной базе продуктов
+    function handleFoodSearch() {
+      const input = document.getElementById('food-search-input');
+      const dropdown = document.getElementById('search-results-dropdown');
+      const query = input.value.trim().toLowerCase();
+
+      if (query === '') {
+        dropdown.classList.add('hidden');
+        return;
+      }
+
+      const matches = STAPLE_FOODS.filter(item => item.name.toLowerCase().includes(query));
+      
+      dropdown.innerHTML = '';
+      
+      if (matches.length === 0) {
+        const div = document.createElement('div');
+        div.className = "px-4 py-3 text-xs text-slate-500 text-center";
+        div.innerHTML = `
+          Продукт не найден.<br>
+          <button onclick="openCustomFoodCreator('${input.value}')" class="mt-2 text-emerald-400 font-bold hover:underline">Создать свой продукт ➕</button>
+        `;
+        dropdown.appendChild(div);
+      } else {
+        matches.forEach(item => {
+          const btn = document.createElement('button');
+          btn.className = "w-full text-left px-4 py-3 hover:bg-slate-900 border-b border-slate-900 text-xs flex justify-between items-center transition-colors";
+          btn.innerHTML = `
+            <div>
+              <span class="font-semibold text-white block">${item.name}</span>
+              <span class="text-[10px] text-slate-400">Б:${item.proteins} Ж:${item.fats} У:${item.carbs}</span>
+            </div>
+            <span class="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full">${item.calories} ккал/100г</span>
+          `;
+          btn.onclick = () => {
+            openFoodWeightModal(item);
+            dropdown.classList.add('hidden');
+            input.value = '';
+          };
+          dropdown.appendChild(btn);
+        });
+      }
+      dropdown.classList.remove('hidden');
+    }
+
+    // Открытие окна ввода веса
+    function openFoodWeightModal(foodItem) {
+      selectedFoodItem = foodItem;
+      document.getElementById('modal-food-name').innerText = foodItem.name;
+      document.getElementById('modal-food-kbju').innerText = `100г: Б:${foodItem.proteins} Ж:${foodItem.fats} У:${foodItem.carbs} • ${foodItem.calories} ккал`;
+      document.getElementById('modal-food-weight').value = 100;
+      
+      calculateModalKBJU();
+      document.getElementById('food-weight-modal').classList.remove('hidden');
+    }
+
+    // Закрытие окна ввода веса
+    function closeFoodWeightModal() {
+      document.getElementById('food-weight-modal').classList.add('hidden');
+      selectedFoodItem = null;
+    }
+
+    // Создание кастомного продукта
+    function openCustomFoodCreator(name) {
+      document.getElementById('search-results-dropdown').classList.add('hidden');
+      const cleanName = name.replace(/[<>"]/g, ''); // Санитизация
+      
+      const customFood = {
+        name: cleanName || "Свой продукт",
+        calories: 0,
+        proteins: 0,
+        fats: 0,
+        carbs: 0
+      };
+      
+      openFoodWeightModal(customFood);
+      
+      // Разблокируем ввод КБЖУ в самом модальном окне или заменим форму
+      document.getElementById('modal-food-kbju').innerHTML = `
+        <div class="grid grid-cols-4 gap-1.5 mt-2 bg-slate-950/60 p-2 rounded-xl border border-slate-900">
+          <div>
+            <span class="text-[9px] text-slate-500 block font-bold uppercase">Ккал/100г</span>
+            <input type="number" id="custom-cals" value="100" oninput="updateCustomValues()" class="w-full bg-transparent text-center text-white outline-none font-bold text-xs">
+          </div>
+          <div>
+            <span class="text-[9px] text-slate-500 block font-bold uppercase">Б/100г</span>
+            <input type="number" id="custom-prots" value="10" oninput="updateCustomValues()" class="w-full bg-transparent text-center text-white outline-none font-bold text-xs">
+          </div>
+          <div>
+            <span class="text-[9px] text-slate-500 block font-bold uppercase">Ж/100г</span>
+            <input type="number" id="custom-fats" value="5" oninput="updateCustomValues()" class="w-full bg-transparent text-center text-white outline-none font-bold text-xs">
+          </div>
+          <div>
+            <span class="text-[9px] text-slate-500 block font-bold uppercase">У/100г</span>
+            <input type="number" id="custom-carbs" value="20" oninput="updateCustomValues()" class="w-full bg-transparent text-center text-white outline-none font-bold text-xs">
+          </div>
+        </div>
+      `;
+      updateCustomValues();
+    }
+
+    function updateCustomValues() {
+      if (!selectedFoodItem) return;
+      selectedFoodItem.calories = parseFloat(document.getElementById('custom-cals').value) || 0;
+      selectedFoodItem.proteins = parseFloat(document.getElementById('custom-prots').value) || 0;
+      selectedFoodItem.fats = parseFloat(document.getElementById('custom-fats').value) || 0;
+      selectedFoodItem.carbs = parseFloat(document.getElementById('custom-carbs').value) || 0;
+      calculateModalKBJU();
+    }
+
+    // Расчет КБЖУ порции в модалке
+    function calculateModalKBJU() {
+      if (!selectedFoodItem) return;
+      const weight = parseFloat(document.getElementById('modal-food-weight').value) || 0;
+      
+      const scale = weight / 100;
+      const calculatedCals = Math.round(selectedFoodItem.calories * scale);
+      const calculatedProts = Math.round(selectedFoodItem.proteins * scale * 10) / 10;
+      const calculatedFats = Math.round(selectedFoodItem.fats * scale * 10) / 10;
+      const calculatedCarbs = Math.round(selectedFoodItem.carbs * scale * 10) / 10;
+
+      document.getElementById('modal-calc-calories').innerText = calculatedCals;
+      document.getElementById('modal-calc-proteins').innerText = calculatedProts;
+      document.getElementById('modal-calc-fats').innerText = calculatedFats;
+      document.getElementById('modal-calc-carbs').innerText = calculatedCarbs;
+    }
+
+    // Подтверждение добавления
+    function confirmAddFood() {
+      if (!selectedFoodItem) return;
+      const weight = parseFloat(document.getElementById('modal-food-weight').value);
+      if (isNaN(weight) || weight <= 0) {
+        showToast("Укажите корректный вес в граммах", "warning");
+        return;
+      }
+
+      const scale = weight / 100;
+      const newFoodEntry = {
+        id: Date.now(),
+        name: selectedFoodItem.name,
+        weight: weight,
+        calories: Math.round(selectedFoodItem.calories * scale),
+        proteins: Math.round(selectedFoodItem.proteins * scale * 10) / 10,
+        fats: Math.round(selectedFoodItem.fats * scale * 10) / 10,
+        carbs: Math.round(selectedFoodItem.carbs * scale * 10) / 10
+      };
+
+      const log = getTodayLog();
+      log.foods.push(newFoodEntry);
+      saveStateToStorage();
+      
+      closeFoodWeightModal();
+      updateDiaryView();
+      showToast(`Добавлено: ${newFoodEntry.name} (${weight}г)`, "success");
+    }
+
+    // Обновление логов в Дневнике
+    function updateDiaryView() {
+      const log = getTodayLog();
+      const list = document.getElementById('food-diary-list');
+      
+      list.innerHTML = '';
+
+      if (log.foods.length === 0) {
+        list.innerHTML = `
+          <div class="text-center py-8 text-slate-500 text-xs">
+            Вы пока ничего не добавили сегодня.<br>Воспользуйтесь поиском продуктов или напишите AI-тренеру.
+          </div>
+        `;
+        return;
+      }
+
+      log.foods.forEach(f => {
+        const item = document.createElement('div');
+        item.className = "py-3 flex justify-between items-center";
+        item.innerHTML = `
+          <div class="pr-2 flex-1">
+            <span class="font-bold text-white text-xs block leading-tight">${f.name}</span>
+            <span class="text-[10px] text-slate-400 mt-0.5 block">Б:${f.proteins}г • Ж:${f.fats}г • У:${f.carbs}г • ${f.weight}г</span>
+          </div>
+          <div class="flex items-center space-x-3">
+            <span class="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full whitespace-nowrap">${f.calories} ккал</span>
+            <button onclick="deleteFoodLogItem(${f.id})" class="text-rose-500 hover:text-rose-400 font-bold p-1 text-xs active:scale-90 transition-transform">🗑️</button>
+          </div>
+        `;
+        list.appendChild(item);
+      });
+    }
+
+    function deleteFoodLogItem(foodId) {
+      const log = getTodayLog();
+      const index = log.foods.findIndex(f => f.id === foodId);
+      if (index !== -1) {
+        const removed = log.foods.splice(index, 1)[0];
+        saveStateToStorage();
+        updateDiaryView();
+        showToast(`Удалено: ${removed.name}`, "warning");
+      }
+    }
+
+    // Закрытие дропдауна поиска при клике вне его
+    document.addEventListener('click', (e) => {
+      const input = document.getElementById('food-search-input');
+      const dropdown = document.getElementById('search-results-dropdown');
+      if (e.target !== input && e.target !== dropdown) {
+        dropdown.classList.add('hidden');
+      }
+    });
+
+    // ----------------------------------------------------
+    // 9. ВКЛАДКА: AI-ЧАТ & INTEGRATION POLZA.AI
+    // ----------------------------------------------------
+    function autoGrowChatInput(element) {
+      element.style.height = "auto";
+      element.style.height = (element.scrollHeight) + "px";
+    }
+
+    // Рендер истории чата в UI
+    function updateChatView() {
+      const container = document.getElementById('chat-messages-container');
+      container.innerHTML = '';
+
+      if (state.chatHistory.length === 0) {
+        // Системное приветствие по умолчанию
+        const helloMsg = {
+          sender: 'coach',
+          text: `Привет! Я твой личный AI-нутрициолог и фитнес-тренер. 💪\n\nЯ помогу рассчитать КБЖУ, составить рацион или провести разбор твоего питания.\n\nПросто напиши, что ты съел (например: *«съел 2 яйца и овсянку 150г»*), или спроси меня о тренировках.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        state.chatHistory.push(helloMsg);
+        saveStateToStorage();
+      }
+
+      state.chatHistory.forEach(msg => {
+        const bubble = document.createElement('div');
+        
+        if (msg.sender === 'user') {
+          bubble.className = "flex justify-end";
+          bubble.innerHTML = `
+            <div class="bg-gradient-to-r from-emerald-500 to-cyan-500 text-slate-950 rounded-2xl rounded-tr-none px-4 py-2.5 max-w-[85%] shadow-lg text-xs font-semibold relative leading-relaxed">
+              <p class="whitespace-pre-wrap">${formatMessageText(msg.text)}</p>
+              <span class="block text-[8px] text-slate-800 text-right mt-1 opacity-70">${msg.timestamp}</span>
+            </div>
+          `;
+        } else {
+          bubble.className = "flex justify-start";
+          bubble.innerHTML = `
+            <div class="bg-slate-900 border border-slate-800/80 rounded-2xl rounded-tl-none px-4 py-2.5 max-w-[85%] shadow-lg text-xs leading-relaxed">
+              <span class="block text-[9px] font-extrabold text-cyan-400 mb-1 uppercase tracking-wider">Coach AI</span>
+              <p class="whitespace-pre-wrap text-slate-200">${formatMessageText(msg.text)}</p>
+              <span class="block text-[8px] text-slate-500 text-left mt-1 opacity-70">${msg.timestamp}</span>
+            </div>
+          `;
+        }
+        container.appendChild(bubble);
+      });
+
+      // Скролл в самый низ
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // Форматирование markdown разметки (курсив, жирный)
+    function formatMessageText(text) {
+      // Замена *текст* на жирный
+      let formatted = text.replace(/\*([^*]+)\*/g, '<strong>$1</strong>');
+      // Замена _текст_ на курсив
+      formatted = formatted.replace(/_([^_]+)_/g, '<em>$1</em>');
+      return formatted;
+    }
+
+    // Отправка быстрого промпта из чипсов
+    function sendQuickPrompt(promptText) {
+      document.getElementById('chat-input').value = promptText;
+      sendMessageToCoach();
+    }
+
+    // Генерация системного промпта
+    function generateSystemPrompt() {
+      const p = state.profile;
+      const log = getTodayLog();
+      const targets = calculateDailyTargets();
+
+      // Текущее БЖУ
+      let curCal = 0, curP = 0, curF = 0, curC = 0;
+      log.foods.forEach(f => {
+        curCal += f.calories;
+        curP += f.proteins;
+        curF += f.fats;
+        curC += f.carbs;
+      });
+
+      curCal = Math.round(curCal);
+      curP = Math.round(curP);
+      curF = Math.round(curF);
+      curC = Math.round(curC);
+
+      const genderRu = p.gender === 'male' ? 'Мужчина' : 'Женщина';
+      const goalRu = p.goal === 'lose' ? 'Снижение веса (дефицит)' : p.goal === 'gain' ? 'Набор массы' : 'Поддержание веса';
+
+      return `Ты — профессиональный личный AI-тренер и спортивный нутрициолог пользователя. Отвечай на русском языке. Твой стиль общения — мотивирующий, прямой, конкретный и экспертный.
+
+МЕТРИКИ ПОЛЬЗОВАТЕЛЯ НА СЕГОДНЯ:
+- Пол: ${genderRu}, Возраст: ${p.age} лет, Рост: ${p.height} см
+- Вес: ${p.weight} кг, Цель по весу: ${p.targetWeight} кг (Направление: ${goalRu})
+
+СТАТИСТИКА ЗА СЕГОДНЯ:
+- Калории: съедено ${curCal} из ${targets.calories} ккал
+- БЖУ: Белки ${curP}/${targets.proteins}г, Жиры ${curF}/${targets.fats}г, Углеводы ${curC}/${targets.carbs}г
+- Вода: выпито ${log.water}/${targets.water} мл (Тренировка сегодня: ${log.workedOut ? 'Да (+500мл включено)' : 'Нет'})
+
+ИНСТРУКЦИИ ДЛЯ ИНТЕГРАЦИИ С ИНТЕРФЕЙСОМ (КРИТИЧЕСКИ ВАЖНО):
+Если пользователь описывает, что он съел еду или выпил воду (например: "съел тарелку гречки с курицей", "выпил стакан воды", "съел яблоко"), ты обязан:
+1. Оценить вес порции (если он не указан пользователем).
+2. Рассчитать КБЖУ для еды или объем в мл для воды.
+3. Описать разбор текстом пользователю.
+4. В САМОМ КОНЦЕ своего сообщения прикрепить JSON-команду для автоматического обновления интерфейса. Этот JSON будет автоматически извлечен нашей системой. Пиши его в блоке кода \`\`\`json.
+
+Форматы JSON-команд:
+A) Для добавления еды:
+\`\`\`json
+{
+  "action": "add_food",
+  "food": {
+    "name": "Название блюда на русском с указанием веса порции",
+    "calories": 250,
+    "proteins": 15,
+    "fats": 8,
+    "carbs": 30
+  }
+}
+\`\`\`
+B) Для добавления воды:
+\`\`\`json
+{
+  "action": "add_water",
+  "amount": 250
+}
+\`\`\`
+
+Если в одном запросе и еда, и вода, верни массив действий:
+\`\`\`json
+[
+  {
+    "action": "add_food",
+    "food": { "name": "Курица с рисом 200г", "calories": 320, "proteins": 28, "fats": 4, "carbs": 40 }
+  },
+  {
+    "action": "add_water",
+    "amount": 300
+  }
+]
+\`\`\`
+
+Будь краток и давай практичные рекомендации. Не пиши лишних рассуждений, цени время пользователя. Отвечай мотивирующе, коротко и по делу.`;
+    }
+
+    // Отправка запроса к API
+    async function sendMessageToCoach() {
+      const inputEl = document.getElementById('chat-input');
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      const apiKey = state.profile.apiKey;
+      if (!apiKey || apiKey.trim() === '') {
+        showToast("Установите API-ключ в настройках профиля!", "error");
+        switchTab('settings');
+        return;
+      }
+
+      // Добавляем сообщение пользователя в UI
+      const userMsg = {
+        sender: 'user',
+        text: text,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      
+      state.chatHistory.push(userMsg);
+      saveStateToStorage();
+      updateChatView();
+      
+      // Сброс поля ввода
+      inputEl.value = '';
+      autoGrowChatInput(inputEl);
+
+      // Показ индикатора печатания
+      const loader = document.getElementById('chat-typing-indicator');
+      loader.classList.remove('hidden');
+      document.getElementById('chat-messages-container').scrollTop = document.getElementById('chat-messages-container').scrollHeight;
+
+      // Формируем payload для polza.ai API
+      const systemPrompt = generateSystemPrompt();
+      
+      // Формируем сообщения для контекста (последние 6 сообщений)
+      const contextMessages = state.chatHistory.slice(-6).map(msg => ({
+        role: msg.sender === 'user' ? 'user' : 'assistant',
+        content: msg.text
+      }));
+
+      const messagesPayload = [
+        { role: 'system', content: systemPrompt },
+        ...contextMessages
+      ];
+
+      try {
+        const response = await fetch('https://polza.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${apiKey}`
+          },
+          body: JSON.stringify({
+            model: state.profile.model || "openai/gpt-4o-mini",
+            messages: messagesPayload,
+            temperature: 0.7
+          })
+        });
+
+        if (!response.ok) {
+          const errData = await response.json().catch(() => ({}));
+          throw new Error(errData.error?.message || `Ошибка сервера: ${response.status}`);
+        }
+
+        const resData = await response.json();
+        const rawReply = resData.choices[0].message.content;
+
+        // Обработка ответа и вызов JSON-команд
+        const cleanReply = parseAndExecuteAiCommands(rawReply);
+
+        // Добавление ответа тренера в историю
+        const coachMsg = {
+          sender: 'coach',
+          text: cleanReply,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+
+        state.chatHistory.push(coachMsg);
+        saveStateToStorage();
+        updateChatView();
+
+      } catch (err) {
+        console.error(err);
+        showToast(`Ошибка AI: ${err.message}`, "error");
+        
+        // Добавление сообщения об ошибке от системы
+        const errMsg = {
+          sender: 'coach',
+          text: `⚠️ Не удалось связаться с сервером polza.ai. Проверьте правильность API-ключа в настройках профиля, статус подписки на polza.ai и подключение к интернету.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+        state.chatHistory.push(errMsg);
+        saveStateToStorage();
+        updateChatView();
+      } finally {
+        loader.classList.add('hidden');
+      }
+    }
+
+    // Парсер JSON-команд от ИИ
+    function parseAndExecuteAiCommands(text) {
+      // Ищем блоки ```json ... ```
+      const jsonRegex = /```json\s*([\s\S]*?)\s*```/g;
+      let match;
+      let cleanText = text;
+      let commandsExecuted = [];
+
+      while ((match = jsonRegex.exec(text)) !== null) {
+        const jsonStr = match[1].trim();
+        try {
+          const parsed = JSON.parse(jsonStr);
+          // Удаляем блок кода из сообщения для чистоты отображения
+          cleanText = cleanText.replace(match[0], '');
+          
+          // Обрабатываем команду (это может быть один объект или массив объектов)
+          if (Array.isArray(parsed)) {
+            parsed.forEach(cmd => executeSingleCommand(cmd, commandsExecuted));
+          } else {
+            executeSingleCommand(parsed, commandsExecuted);
+          }
+        } catch (e) {
+          console.error("Ошибка парсинга команды из AI сообщения", e);
+        }
+      }
+
+      if (commandsExecuted.length > 0) {
+        saveStateToStorage();
+        // Всплывающие уведомления
+        showToast(`Интерфейс обновлен: ${commandsExecuted.join(', ')}`, "success");
+      }
+
+      return cleanText.trim();
+    }
+
+    function executeSingleCommand(cmd, executedList) {
+      const log = getTodayLog();
+      
+      if (cmd.action === 'add_food' && cmd.food) {
+        const f = cmd.food;
+        const entry = {
+          id: Date.now() + Math.random(),
+          name: f.name,
+          weight: f.weight || 100,
+          calories: Math.round(f.calories),
+          proteins: Math.round(f.proteins * 10) / 10,
+          fats: Math.round(f.fats * 10) / 10,
+          carbs: Math.round(f.carbs * 10) / 10
+        };
+        log.foods.push(entry);
+        executedList.push(`добавлен продукт "${f.name}"`);
+      } else if (cmd.action === 'add_water' && cmd.amount) {
+        log.water += parseInt(cmd.amount);
+        executedList.push(`добавлено воды +${cmd.amount}мл`);
+      }
+    }
+
+    // ----------------------------------------------------
+    // 10. ВКЛАДКА: НАСТРОЙКИ И ПРОФИЛЬ (ЛОГИКА)
+    // ----------------------------------------------------
+    function fillProfileFormValues() {
+      const p = state.profile;
+      document.getElementById('profile-gender').value = p.gender || 'male';
+      document.getElementById('profile-age').value = p.age || '';
+      document.getElementById('profile-weight').value = p.weight || '';
+      document.getElementById('profile-target-weight').value = p.targetWeight || '';
+      document.getElementById('profile-height').value = p.height || '';
+      document.getElementById('profile-activity').value = p.activity || 'moderate';
+      document.getElementById('profile-goal').value = p.goal || 'lose';
+      
+      // Настройки API
+      document.getElementById('settings-api-key').value = p.apiKey || '';
+      document.getElementById('settings-model').value = p.model || 'openai/gpt-4o-mini';
+    }
+
+    // Сохранение профиля тела
+    function saveProfile(event) {
+      event.preventDefault();
+      
+      const gender = document.getElementById('profile-gender').value;
+      const age = parseInt(document.getElementById('profile-age').value);
+      const weight = parseFloat(document.getElementById('profile-weight').value);
+      const targetWeight = parseFloat(document.getElementById('profile-target-weight').value);
+      const height = parseInt(document.getElementById('profile-height').value);
+      const activity = document.getElementById('profile-activity').value;
+      const goal = document.getElementById('profile-goal').value;
+
+      state.profile.gender = gender;
+      state.profile.age = age;
+      state.profile.weight = weight;
+      state.profile.targetWeight = targetWeight;
+      state.profile.height = height;
+      state.profile.activity = activity;
+      state.profile.goal = goal;
+
+      saveStateToStorage();
+      showToast("Параметры профиля сохранены! КБЖУ пересчитан.", "success");
+      
+      // Переключаемся на дашборд
+      switchTab('dashboard');
+    }
+
+    // Сохранение ключа и модели
+    function saveApiSettings() {
+      const keyInput = document.getElementById('settings-api-key').value.trim();
+      const modelSelect = document.getElementById('settings-model').value;
+
+      state.profile.apiKey = keyInput;
+      state.profile.model = modelSelect;
+
+      saveStateToStorage();
+      checkAiConnectionStatus();
+      
+      showToast("Настройки подключения к polza.ai сохранены!", "success");
+    }
+
+    function toggleApiKeyVisibility() {
+      const keyInput = document.getElementById('settings-api-key');
+      if (keyInput.type === "password") {
+        keyInput.type = "text";
+      } else {
+        keyInput.type = "password";
+      }
+    }
+
+    // Удалить все данные
+    function clearAllData() {
+      if (confirm("ВНИМАНИЕ! Вы действительно хотите безвозвратно удалить все данные приложения и переписку?")) {
+        localStorage.removeItem('sokol_fitpro_state');
+        state = {
+          profile: {
+            gender: 'male',
+            age: 25,
+            weight: 70,
+            height: 175,
+            targetWeight: 68,
+            activity: 'moderate',
+            goal: 'lose',
+            apiKey: '',
+            model: 'openai/gpt-4o-mini'
+          },
+          dailyLogs: {},
+          chatHistory: []
+        };
+        saveStateToStorage();
+        fillProfileFormValues();
+        checkAiConnectionStatus();
+        updateDashboardView();
+        updateDiaryView();
+        updateChatView();
+        switchTab('settings');
+        showToast("Все данные успешно стерты.", "warning");
+      }
+    }
+  </script>
+
+  <!-- РЕГИСТРАЦИЯ SERVICE WORKER (ОФФЛАЙН РЕЖИМ PWA) -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js')
+          .then(registration => {
+            console.log('ServiceWorker успешно зарегистрирован на scope: ', registration.scope);
+          })
+          .catch(err => {
+            console.error('Ошибка при регистрации ServiceWorker: ', err);
+          });
+      });
+    }
+  </script>
+
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "sokol-fitpro",
+  "version": "1.0.0",
+  "description": "Sokol FitPRO — Автономный Персональный AI-Тренер с интеграцией polza.ai (PWA)",
+  "scripts": {
+    "start": "npx -y http-server -p 8080"
+  },
+  "keywords": [
+    "pwa",
+    "fitness",
+    "tracker",
+    "ai",
+    "polza"
+  ],
+  "author": "Antigravity",
+  "license": "ISC"
+}
